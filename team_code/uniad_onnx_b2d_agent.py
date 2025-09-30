@@ -161,11 +161,9 @@ class UniadOnnxAgent(autonomous_agent.AutonomousAgent):
             shape = self.engine.get_tensor_shape(tensor_name)
             # 处理动态维度 (-1 表示动态)
             if any(dim < 0 for dim in shape) and tensor_mode == trt.TensorIOMode.INPUT:
-                # print(1, tensor_name, "has dynamic shape:", shape)
                 # 获取配置文件中的最优形状
                 profile_index = 0  # 默认使用第一个配置文件
                 # 用于获取某个张量在某个 profile 下的动态 shape 配置。
-                # shape = self.engine.get_tensor_profile_shape(tensor_name, profile_index)[2]  # 1表示最优形状
                 shape = tuple(1150 if dim < 0 else dim for dim in shape)
             elif any(dim < 0 for dim in shape) and tensor_mode == trt.TensorIOMode.OUTPUT:
                 # print("[DEBUG]", tensor_name, "has dynamic shape:", shape)
@@ -175,13 +173,7 @@ class UniadOnnxAgent(autonomous_agent.AutonomousAgent):
                 else:
                     # 其余输出（检测/追踪头），用 81 填充所有动态维度
                     shape = tuple(1150 if dim < 0 else dim for dim in shape)
-                # print("[DEBUG]  -> allocate with shape", shape)
 
-            # if any(dim < 0 for dim in shape):
-            #     print(f"Tensor {tensor_name} has dynamic shape: {shape}.")
-            #     profile_index = 0  # 默认使用第一个配置文件
-            #     shape = self.engine.get_tensor_profile_shape(tensor_name, profile_index)[1]  # 获取最优形状
-                
                 
             # 计算体积并分配内存
             size = trt.volume(shape)
@@ -894,8 +886,6 @@ class UniadOnnxAgent(autonomous_agent.AutonomousAgent):
             'command': command,
             'use_prev_bev': use_prev_bev,
             'max_obj_id':max_obj_id,
-
-
         }
 
     def _run_tensorrt_inference(self, inputs):
@@ -924,25 +914,7 @@ class UniadOnnxAgent(autonomous_agent.AutonomousAgent):
             
             # 绑定输出张量地址
         output_shapes = {}
-        # for i, tensor_name in enumerate(self.output_names):
-        #     # 获取推理输出的实际 shape（执行前已知或推理后通过 context.get_tensor_shape() 获得）
-        #     # print(self.output_names)
-        #     shape = self.context.get_tensor_shape(tensor_name)
 
-        #     if any(dim < 0 for dim in shape): 
-        #         print(1, tensor_name, "has dynamic shape:", shape)
-        #         # 获取配置文件中的最优形状
-        #         shape = tuple(901 if dim < 0 else dim for dim in shape)
-        #     output_shapes[name] = shape
-        #     output_size = np.prod(shape)
-
-        #     # 如果 host 或 device 大小不匹配则重新分配
-        #     if self.outputs[i].host.size != output_size:
-        #         self.outputs[i].host = np.pagelocked_empty(output_size, dtype=np.float32)
-        #         self.outputs[i].device = cuda.mem_alloc(self.outputs[i].host.nbytes)
-
-        #     # 绑定输出张量地址
-        #     self.context.set_tensor_address(tensor_name, self.outputs[i].device)
         j = 0 
         for i, tensor_name in enumerate(self.output_names):
             if self.engine.get_tensor_mode(tensor_name) == trt.TensorIOMode.OUTPUT:
@@ -953,11 +925,7 @@ class UniadOnnxAgent(autonomous_agent.AutonomousAgent):
         # 执行推理
         self.context.execute_async_v3(self.stream.handle)
 
-        # print(f"[DEBUG] 执行推理，输入数量: {input_idx}, 输出数量: {len(self.outputs)}")
-        # self.stream.synchronize()
-        # for output in self.outputs:
-        #     cuda.memcpy_dtoh_async(output.host, output.device, self.stream)
-        # 获取输出
+
         # 4. 拷贝输出并逐个校验
         for i, (name, out_mem) in enumerate(zip(self.output_names, self.outputs)):
             # print(f"[DEBUG] 输出 tensor `{name}` 的形状: {out_mem.host.shape}, 元素总数: {out_mem.host.size}")

@@ -110,13 +110,13 @@ class PIDController(object):
         throttle = self.speed_controller.step(delta)
         throttle = np.clip(throttle, 0.0, self.max_throttle)
         throttle = throttle if not brake else 0.0
-
+        # 使用tiny版本只返回三个点
         metadata = {
             'speed': float(speed.astype(np.float64)),
             'steer': float(steer),
             'throttle': float(throttle),
             'brake': float(brake),
-            'wp_4': tuple(waypoints[3].astype(np.float64)),
+            # 'wp_4': tuple(waypoints[3].astype(np.float64)),
             'wp_3': tuple(waypoints[2].astype(np.float64)),
             'wp_2': tuple(waypoints[1].astype(np.float64)),
             'wp_1': tuple(waypoints[0].astype(np.float64)),

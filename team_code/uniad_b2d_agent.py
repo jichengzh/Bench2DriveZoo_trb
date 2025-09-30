@@ -35,6 +35,7 @@ def get_entry_point():
 class UniadAgent(autonomous_agent.AutonomousAgent):
     def setup(self, path_to_conf_file):
         self.energy_meter = GpuEnergyMeter(device_index=2, warmup_sec=0.2)
+        self.FPS = 24
 
         self.track = autonomous_agent.Track.SENSORS
         self.steer_step = 0
@@ -245,7 +246,7 @@ class UniadAgent(autonomous_agent.AutonomousAgent):
                     'type': 'sensor.other.imu',
                     'x': -1.4, 'y': 0.0, 'z': 0.0,
                     'roll': 0.0, 'pitch': 0.0, 'yaw': 0.0,
-                    'sensor_tick': 0.05,
+                    'sensor_tick': 1/self.FPS,
                     'id': 'IMU'
                 },
                 # gps
@@ -259,7 +260,7 @@ class UniadAgent(autonomous_agent.AutonomousAgent):
                 # speed
                 {
                     'type': 'sensor.speedometer',
-                    'reading_frequency': 20,
+                    'reading_frequency': 24,
                     'id': 'SPEED'
                 },
                 
@@ -285,7 +286,8 @@ class UniadAgent(autonomous_agent.AutonomousAgent):
             _, img = cv2.imencode('.jpg', img, encode_param)
             img = cv2.imdecode(img, cv2.IMREAD_COLOR)
             imgs[cam] = img
-        bev = cv2.cvtColor(input_data['bev'][1][:, :, :3], cv2.COLOR_BGR2RGB)
+
+        # bev = cv2.cvtColor(input_data['bev'][1][:, :, :3], cv2.COLOR_BGR2RGB)
         gps = input_data['GPS'][1][:2]
         speed = input_data['SPEED'][1]['speed']
         compass = input_data['IMU'][1][-1]
@@ -304,7 +306,7 @@ class UniadAgent(autonomous_agent.AutonomousAgent):
                 'pos':pos,
                 'speed': speed,
                 'compass': compass,
-                'bev': bev,
+                # 'bev': bev,
                 'acceleration':acceleration,
                 'angular_velocity':angular_velocity,
                 'command_near':near_command,
@@ -330,7 +332,7 @@ class UniadAgent(autonomous_agent.AutonomousAgent):
         results['folder'] = ' '
         results['scene_token'] = ' '  
         results['frame_idx'] = 0
-        results['timestamp'] = self.step / 20
+        results['timestamp'] = self.step / self.FPS
         results['box_type_3d'], _ = get_box_type('LiDAR')
   
         for cam in ['CAM_FRONT','CAM_FRONT_LEFT','CAM_FRONT_RIGHT','CAM_BACK','CAM_BACK_LEFT','CAM_BACK_RIGHT']:
@@ -436,16 +438,16 @@ class UniadAgent(autonomous_agent.AutonomousAgent):
         return control, inference_time
 
     def save(self, tick_data):
-        if self.step % 5 != 0:
-            return  # 只在每 10 帧一次保存
-        frame = self.step // 5
-        Image.fromarray(tick_data['imgs']['CAM_FRONT']).save(self.save_path / 'rgb_front' / ('%04d.png' % frame))
+        # if self.step % 10 != 0:
+        #     return  # 只在每 10 帧一次保存
+        frame = self.step
+        # Image.fromarray(tick_data['imgs']['CAM_FRONT']).save(self.save_path / 'rgb_front' / ('%04d.png' % frame))
         # Image.fromarray(tick_data['imgs']['CAM_FRONT_LEFT']).save(self.save_path / 'rgb_front_left' / ('%04d.png' % frame))
         # Image.fromarray(tick_data['imgs']['CAM_FRONT_RIGHT']).save(self.save_path / 'rgb_front_right' / ('%04d.png' % frame))
         # Image.fromarray(tick_data['imgs']['CAM_BACK']).save(self.save_path / 'rgb_back' / ('%04d.png' % frame))
         # Image.fromarray(tick_data['imgs']['CAM_BACK_LEFT']).save(self.save_path / 'rgb_back_left' / ('%04d.png' % frame))
         # Image.fromarray(tick_data['imgs']['CAM_BACK_RIGHT']).save(self.save_path / 'rgb_back_right' / ('%04d.png' % frame))
-        Image.fromarray(tick_data['bev']).save(self.save_path / 'bev' / ('%04d.png' % frame))
+        # Image.fromarray(tick_data['bev']).save(self.save_path / 'bev' / ('%04d.png' % frame))
         outfile = open(self.save_path / 'meta' / ('%04d.json' % frame), 'w')
         json.dump(self.pid_metadata, outfile, indent=4)
         outfile.close()
