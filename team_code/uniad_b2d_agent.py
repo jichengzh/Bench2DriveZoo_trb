@@ -438,8 +438,8 @@ class UniadAgent(autonomous_agent.AutonomousAgent):
         return control, inference_time
 
     def save(self, tick_data):
-        # if self.step % 10 != 0:
-        #     return  # 只在每 10 帧一次保存
+        if self.step % 10 != 0:
+            return  # 只在每 10 帧一次保存
         frame = self.step
         # Image.fromarray(tick_data['imgs']['CAM_FRONT']).save(self.save_path / 'rgb_front' / ('%04d.png' % frame))
         # Image.fromarray(tick_data['imgs']['CAM_FRONT_LEFT']).save(self.save_path / 'rgb_front_left' / ('%04d.png' % frame))

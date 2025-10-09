@@ -373,9 +373,14 @@ class VadAgent(autonomous_agent.AutonomousAgent):
     
     @torch.no_grad()
     def run_step(self, input_data, timestamp):
+        t0 = time.perf_counter()  # ⬅️ 开始计时
+
+        t_tick0 = time.perf_counter()
         if not self.initialized:
             self._init()
         tick_data = self.tick(input_data)
+        t_tick1 = time.perf_counter()  # ⬅️ 计时结束，计算耗时
+        # print(f"Tick time: {tick_time:.4f} seconds", flush=True)
         results = {}
         results['lidar2img'] = []
         results['lidar2cam'] = []
@@ -385,13 +390,16 @@ class VadAgent(autonomous_agent.AutonomousAgent):
         results['frame_idx'] = 0
         results['timestamp'] = self.step / 20
         results['box_type_3d'], _ = get_box_type('LiDAR')
-  
+
+        t_pack0 = time.perf_counter()
         for cam in ['CAM_FRONT','CAM_FRONT_LEFT','CAM_FRONT_RIGHT','CAM_BACK','CAM_BACK_LEFT','CAM_BACK_RIGHT']:
             results['lidar2img'].append(self.lidar2img[cam])
             results['lidar2cam'].append(self.lidar2cam[cam])
             results['img'].append(tick_data['imgs'][cam])
         results['lidar2img'] = np.stack(results['lidar2img'],axis=0)
         results['lidar2cam'] = np.stack(results['lidar2cam'],axis=0)
+        t_pack1 = time.perf_counter()
+
         raw_theta = tick_data['compass']   if not np.isnan(tick_data['compass']) else 0
         ego_theta = -raw_theta + np.pi/2
         rotation = list(Quaternion(axis=[0, 0, 1], radians=ego_theta))
@@ -439,16 +447,28 @@ class VadAgent(autonomous_agent.AutonomousAgent):
         results['l2g_r_mat'] = lidar2global[0:3,0:3]
         results['l2g_t'] = lidar2global[0:3,3]
         stacked_imgs = np.stack(results['img'],axis=-1)
+        t_stack = time.perf_counter()
+
         results['img_shape'] = stacked_imgs.shape
         results['ori_shape'] = stacked_imgs.shape
         results['pad_shape'] = stacked_imgs.shape
+        t_pipe0 = time.perf_counter()
         results = self.inference_only_pipeline(results)
+        t_pipe1 = time.perf_counter()
+
+        
         self.device="cuda"
+        t_coll0 = time.perf_counter()
         input_data_batch = mm_collate_to_batch_form([results], samples_per_gpu=1)
+        t_coll1 = time.perf_counter()
+
+
+        t_h2d0 = time.perf_counter()
+        self.device = "cuda"
         for key, data in input_data_batch.items():
-            if key != 'img_metas':
-                if torch.is_tensor(data[0]):
-                    data[0] = data[0].to(self.device)
+            if key != 'img_metas' and torch.is_tensor(data[0]):
+                data[0] = data[0].to(self.device, non_blocking=True)
+        t_h2d1 = time.perf_counter()
 
         start_inference_time = time.perf_counter()
         output_data_batch = self.model(input_data_batch, return_loss=False, rescale=True)
@@ -492,25 +512,40 @@ class VadAgent(autonomous_agent.AutonomousAgent):
         metric_info = self.get_metric_info()
         self.metric_info[self.step] = metric_info
         if SAVE_PATH is not None and self.step % 1 == 0:
+            t_io0 = time.perf_counter()
             self.save(tick_data)
-        self.prev_control = control
+            t_io1 = time.perf_counter()
+        else:
+            t_io0 = t_io1 = time.perf_counter()
         
         if len(self.prev_control_cache)==10:
             self.prev_control_cache.pop(0)
         self.prev_control_cache.append(control)
+        total_time = time.perf_counter() - t0
+        
+        # print(
+        #     f"[step {self.step}] "
+        #     f"tick={t_tick1 - t_tick0:.3f}s, pack={t_pack1 - t_pack0:.3f}s, "
+        #     f"stack={t_stack - t_pack1:.3f}s, pipe={t_pipe1 - t_pipe0:.3f}s, "
+        #     f"collate={t_coll1 - t_coll0:.3f}s, h2d={t_h2d1 - t_h2d0:.3f}s, "
+        #     f"io={t_io1 - t_io0:.3f}s, total={total_time:.3f}s",
+        #     flush=True
+        # )
         return control, inference_time
 
 
     def save(self, tick_data):
-        frame = self.step // 3
+        if self.step % 10 != 0:
+            return
+        frame = self.step
 
-        Image.fromarray(tick_data['imgs']['CAM_FRONT']).save(self.save_path / 'rgb_front' / ('%04d.png' % frame))
+        # Image.fromarray(tick_data['imgs']['CAM_FRONT']).save(self.save_path / 'rgb_front' / ('%04d.png' % frame))
         # Image.fromarray(tick_data['imgs']['CAM_FRONT_LEFT']).save(self.save_path / 'rgb_front_left' / ('%04d.png' % frame))
         # Image.fromarray(tick_data['imgs']['CAM_FRONT_RIGHT']).save(self.save_path / 'rgb_front_right' / ('%04d.png' % frame))
         # Image.fromarray(tick_data['imgs']['CAM_BACK']).save(self.save_path / 'rgb_back' / ('%04d.png' % frame))
         # Image.fromarray(tick_data['imgs']['CAM_BACK_LEFT']).save(self.save_path / 'rgb_back_left' / ('%04d.png' % frame))
         # Image.fromarray(tick_data['imgs']['CAM_BACK_RIGHT']).save(self.save_path / 'rgb_back_right' / ('%04d.png' % frame))
-        Image.fromarray(tick_data['bev']).save(self.save_path / 'bev' / ('%04d.png' % frame))
+        # Image.fromarray(tick_data['bev']).save(self.save_path / 'bev' / ('%04d.png' % frame))
 
         outfile = open(self.save_path / 'meta' / ('%04d.json' % frame), 'w')
         json.dump(self.pid_metadata, outfile, indent=4)
